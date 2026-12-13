@@ -3,8 +3,32 @@
 # Usage: add-utf8-bom [file] > out
 
 set -euo pipefail
+
+usage() {
+    cat <<EOF
+Usage: ${0##*/} [-h|--help] [FILE]
+
+Write FILE (or standard input if FILE is omitted) to standard output
+with a UTF-8 BOM (EF BB BF) prepended. An existing BOM is not duplicated,
+and empty input yields a BOM only. The input file itself is not modified.
+
+Options:
+  -h, --help  show this help and exit
+
+Example:
+  ${0##*/} input.csv > output.csv
+EOF
+}
+
+case ${1-} in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+esac
+
 if (( $# > 1 )); then
-    echo "usage: ${0##*/} [file]" >&2
+    usage >&2
     exit 2
 fi
 # Fail before emitting the BOM so a bad path leaves no partial output.
