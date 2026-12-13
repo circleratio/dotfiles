@@ -1,4 +1,48 @@
 #!/bin/bash
-# remove a UTF-8 BOM from a text file
+# Filter: write input to stdout with any leading UTF-8 BOMs removed.
+# Usage: remove-utf8-bom [file] > out
 
-LC_ALL=C sed -e $'1s/^\xef\xbb\xbf//' -- "$@"
+set -euo pipefail
+
+usage() {
+    cat <<EOF
+Usage: ${0##*/} [-h|--help] [FILE]
+
+Write FILE (or standard input if FILE is omitted) to standard output
+with any UTF-8 BOMs (EF BB BF) at the start removed. Repeated BOMs at
+the start are all removed; EF BB BF later in the text is kept.
+The input file itself is not modified.
+
+Options:
+  -h, --help  show this help and exit
+
+Example:
+  ${0##*/} input.csv > output.csv
+EOF
+}
+
+case ${1-} in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+esac
+
+if (( $# > 1 )); then
+    usage >&2
+    exit 2
+fi
+# Fail before writing anything so a bad path leaves no partial output.
+if (( $# == 1 )); then
+    if [[ -d $1 ]]; then
+        echo "${0##*/}: is a directory: $1" >&2
+        exit 1
+    fi
+    if [[ ! -r $1 ]]; then
+        echo "${0##*/}: cannot read: $1" >&2
+        exit 1
+    fi
+fi
+
+# Strip every BOM repeated at the start of the first line.
+LC_ALL=C sed -e $'1s/^\\(\xef\xbb\xbf\\)*//' -- "$@"
