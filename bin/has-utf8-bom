@@ -1,4 +1,78 @@
 #!/bin/bash
-# check if a file has a UTF-8 BOM
+# Check whether every given file (or stdin) starts with a UTF-8 BOM.
+# Exit status: 0 = all have a BOM, 1 = some lack one, 2 = error.
 
-[[ $(LC_ALL=C head -c 3 -- "$@") == $'\xef\xbb\xbf' ]]
+set -u
+
+usage() {
+    cat <<EOF
+Usage: ${0##*/} [-h|--help] [FILE...]
+
+Check whether each FILE (or standard input if no FILE is given) starts
+with a UTF-8 BOM (EF BB BF). Nothing is printed on success; use the
+exit status.
+
+Exit status:
+  0  every input starts with a UTF-8 BOM
+  1  at least one input does not
+  2  at least one input could not be read (takes precedence over 1)
+
+Options:
+  -h, --help  show this help and exit
+
+Example:
+  if ${0##*/} input.csv; then echo "has BOM"; fi
+EOF
+}
+
+case ${1-} in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+esac
+
+err() {
+    echo "${0##*/}: $*" >&2
+}
+
+# Compare the first 3 bytes byte-for-byte; cmp avoids the NUL-byte issues
+# of command substitution. Returns cmp's status: 0 match, 1 differ, 2 error.
+check() {
+    LC_ALL=C cmp -s -n 3 -- <(printf '\xef\xbb\xbf') "$1"
+}
+
+if (( $# == 0 )); then
+    check -
+    rc=$?
+    (( rc > 1 )) && err "cannot read standard input"
+    exit "$rc"
+fi
+
+status=0
+for f; do
+    # Check up front so errors are never mistaken for "no BOM".
+    if [[ ! -e $f ]]; then
+        err "$f: no such file"
+        status=2
+        continue
+    fi
+    if [[ -d $f ]]; then
+        err "$f: is a directory"
+        status=2
+        continue
+    fi
+    if [[ ! -r $f ]]; then
+        err "$f: permission denied"
+        status=2
+        continue
+    fi
+
+    check "$f"
+    case $? in
+        0) ;;
+        1) (( status == 0 )) && status=1 ;;
+        *) err "$f: read error"; status=2 ;;
+    esac
+done
+exit "$status"
