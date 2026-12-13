@@ -10,6 +10,36 @@ set -u
 
 BACKUP_DIR=${HOME}/tmp/backup_diff
 
+usage() {
+    cat <<EOF
+Usage: ${0##*/} [-h|--help] FILE...
+
+Keep a copy of each FILE and save a diff whenever it has changed
+since the previous run.
+
+For FILE at absolute path /path/to/name, data is stored in
+  ${BACKUP_DIR}/path/to/name/
+    name.backup          copy taken on the latest run
+    name.YYYYMMDD.N      diff from the previous copy (N = 0, 1, ...)
+
+The first run for a FILE only takes the initial copy.
+Exits with status 1 if any FILE could not be processed.
+
+Options:
+  -h, --help  show this help and exit
+
+Example:
+  ${0##*/} ~/.bashrc ~/.vimrc
+EOF
+}
+
+case ${1-} in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+esac
+
 err() {
     echo "${0##*/}: $*" >&2
 }
