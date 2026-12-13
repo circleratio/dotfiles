@@ -1,4 +1,18 @@
 #!/bin/bash
-# add a UTF-8 BOM to a file
+# Filter: write input to stdout with a UTF-8 BOM prepended (no duplicate BOM).
+# Usage: add-utf8-bom [file] > out
 
-LC_ALL=C sed -e $'1s/^/\xef\xbb\xbf/' -- "$@"
+set -euo pipefail
+if (( $# > 1 )); then
+    echo "usage: ${0##*/} [file]" >&2
+    exit 2
+fi
+# Fail before emitting the BOM so a bad path leaves no partial output.
+if (( $# == 1 )) && [[ ! -r $1 ]]; then
+    echo "${0##*/}: cannot read: $1" >&2
+    exit 1
+fi
+
+printf '\xef\xbb\xbf'
+# Strip an existing BOM from the first line so it is not duplicated.
+LC_ALL=C sed -e $'1s/^\xef\xbb\xbf//' -- "$@"
