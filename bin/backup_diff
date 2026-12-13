@@ -1,43 +1,83 @@
-#!/usr/bin/bash
+#!/usr/bin/env bash
+# Keep a copy of each given file and record a diff whenever it changes.
+#
+# For FILE at absolute path /p/a/t/h/name, data lives in
+#   ${BACKUP_DIR}/p/a/t/h/name/name.backup          latest copy
+#   ${BACKUP_DIR}/p/a/t/h/name/name.YYYYMMDD.N      diff from previous copy
+# Mirroring the full path keeps files with the same name apart.
 
-BACKUP_DIR=${HOME}/tmp
+set -u
 
-function get_unique_filename() {
-    i=0
-    RES=${BACKUP_SUBDIR}/$(basename $ORIG_FILE).$(date +%Y%m%d).${i}
-    while [ -e ${RES} ]; do
-        ((i=${i}+1))
-        RES=${BACKUP_SUBDIR}/$(basename $ORIG_FILE).$(date +%Y%m%d).${i}
+BACKUP_DIR=${HOME}/tmp/backup_diff
+
+err() {
+    echo "${0##*/}: $*" >&2
+}
+
+# Print the first unused "<prefix>.YYYYMMDD.N" path.
+get_unique_filename() {
+    local prefix=$1
+    local stamp
+    stamp=$(date +%Y%m%d)
+    local i=0
+    while [[ -e ${prefix}.${stamp}.${i} ]]; do
+        ((i++))
     done
-    echo $RES
+    printf '%s\n' "${prefix}.${stamp}.${i}"
 }
 
-function diff_backup() {
-    ORIG_FILE=$(realpath $1)
-    if [ ! -e ${ORIG_FILE} ]; then
-        echo "${ORIG_FILE} does not exist."
-        return
+diff_backup() {
+    local orig_file
+    if ! orig_file=$(realpath -e -- "$1" 2>/dev/null); then
+        err "$1: no such file"
+        return 1
     fi
-    
-    BASENAME=${ORIG_FILE%.*}
-    BACKUP_SUBDIR=${BACKUP_DIR}/$(basename $BASENAME)
-    
-    if [ ! -e ${BACKUP_SUBDIR} ]; then
-        mkdir -p ${BACKUP_SUBDIR}
+    if [[ ! -f $orig_file ]]; then
+        err "$1: not a regular file"
+        return 1
     fi
-    
-    BACKUP_FILE=${BACKUP_SUBDIR}/$(basename $ORIG_FILE).backup
-    DIFF_FILE=$(get_unique_filename ${BACKUP_SUBDIR}/$(basename $ORIG_FILE))
-    
-    if diff ${BACKUP_FILE} ${ORIG_FILE} > /dev/null; then
-        echo "No diff found."
-    else
-        diff ${BACKUP_FILE} ${ORIG_FILE} > ${DIFF_FILE}
+
+    local name=${orig_file##*/}
+    local subdir=${BACKUP_DIR}${orig_file}
+    local backup_file=${subdir}/${name}.backup
+
+    if ! mkdir -p -- "$subdir"; then
+        err "$1: cannot create ${subdir}"
+        return 1
     fi
-    
-    cp -f ${ORIG_FILE} ${BACKUP_FILE}
+
+    # First run: just take the initial copy.
+    if [[ ! -e $backup_file ]]; then
+        cp -f -- "$orig_file" "$backup_file" || return 1
+        echo "Created initial backup: ${backup_file}"
+        return 0
+    fi
+
+    local diff_out rc
+    diff_out=$(diff -- "$backup_file" "$orig_file")
+    rc=$?
+    case $rc in
+        0)
+            echo "No diff found: ${orig_file}"
+            return 0
+            ;;
+        1)
+            local diff_file
+            diff_file=$(get_unique_filename "${subdir}/${name}")
+            printf '%s\n' "$diff_out" > "$diff_file" || return 1
+            echo "Saved diff: ${diff_file}"
+            ;;
+        *)
+            err "$1: diff failed"
+            return 1
+            ;;
+    esac
+
+    cp -f -- "$orig_file" "$backup_file"
 }
 
+status=0
 for arg; do
-    diff_backup $arg
+    diff_backup "$arg" || status=1
 done
+exit "$status"
