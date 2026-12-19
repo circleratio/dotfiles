@@ -23,7 +23,12 @@ o = {}
 terminal_size = shutil.get_terminal_size()
 os.system('clear')
 
-while True:
-    render_snow(random.randint(1, 10000) % terminal_size.columns)
-    time.sleep(0.2)
+try:
+    while True:
+        # Terminal columns are 1-based.
+        render_snow(random.randint(1, terminal_size.columns))
+        time.sleep(0.2)
+except KeyboardInterrupt:
+    # Leave the cursor below the snow for the shell prompt.
+    print(f'\x1b[{terminal_size.lines};1H')
 
