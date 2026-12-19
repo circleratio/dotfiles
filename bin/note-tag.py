@@ -46,7 +46,7 @@ def get_title(text):
 
 def tag_match(text, tag):
     first_line = text.splitlines()[0]
-    pattern = f"# +(\[{tag}\])"
+    pattern = rf"# +(\[{re.escape(tag)}\])"
     return re.match(pattern, first_line)
 
 
