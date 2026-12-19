@@ -310,21 +310,28 @@ def cmd_distill(args):
         print("no matches", file=sys.stderr)
         return EXIT_OK
 
-    for i, line in enumerate(results):
+    printed_any = False
+    last_path, last_end = None, 0
+    for line in results:
         m = RG_LINE_RE.match(line)
         path = m.group("path")
         lineno = int(m.group("lineno"))
+        # A tagged heading nested in a section already printed with its parent.
+        if path == last_path and lineno <= last_end:
+            continue
         file_lines = read_file_lines(path)
         start, end = find_section_bounds(file_lines, lineno)
+        last_path, last_end = path, end
 
         section = file_lines[start - 1:end]
         # Drop trailing blank lines so sections join with a single blank line.
         while section and not section[-1].strip():
             section.pop()
 
-        if i > 0:
+        if printed_any:
             print()
         print("\n".join(section))
+        printed_any = True
     return EXIT_OK
 
 
@@ -394,7 +401,16 @@ def cmd_remove(args):
     if not os.path.isfile(path):
         die_env(f"file not found: {path}")
 
-    file_lines = read_file_lines(path)
+    # Keep line endings and undecodable bytes so that the sections left in the
+    # file are written back unchanged.
+    try:
+        with open(
+            path, "r", encoding="utf-8", errors="surrogateescape", newline=""
+        ) as f:
+            raw_lines = f.read().splitlines(keepends=True)
+    except OSError as e:
+        die_env(f"cannot read file: {path}: {e}")
+    file_lines = [line.splitlines()[0] for line in raw_lines]
     token = f"[{args.tag}]"
 
     # Collect the line ranges of every section whose heading carries the tag.
@@ -416,15 +432,17 @@ def cmd_remove(args):
         die_env(f"backup already exists: {orig_path}")
 
     kept = [
-        line for n, line in enumerate(file_lines, start=1) if n not in drop
+        line for n, line in enumerate(raw_lines, start=1) if n not in drop
     ]
     while kept and not kept[-1].strip():
         kept.pop()
 
     try:
         shutil.copy2(path, orig_path)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("\n".join(kept) + ("\n" if kept else ""))
+        with open(
+            path, "w", encoding="utf-8", errors="surrogateescape", newline=""
+        ) as f:
+            f.write("".join(kept))
     except OSError as e:
         die_env(f"cannot write file: {e}")
 
