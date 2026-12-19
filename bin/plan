@@ -5,6 +5,7 @@ plan_path = "~/.plan"
 
 import os
 import re
+import sys
 import json
 import argparse
 import datetime
@@ -31,92 +32,86 @@ class Plan:
 
         result = []
         with open(path) as f:
-            items = f.readlines()
-            for i in items:
-                m = re.match(f"([^:]+):([^:]+):(.+)\n", i)
-                if m:
-                    t = m.group(1)
+            for line in f:
+                m = re.match(r"([^:]+):([^:]+):(.+)", line)
+                if not m:
+                    continue
+
+                t, spec, description = m.groups()
+                item = {"type": t, "description": description}
+                try:
                     if t == "m":
-                        date = self.parse_month(m.group(2))
-
+                        item["day"] = self.parse_month(spec)
                     elif t == "w":
-                        dow = datetime.datetime.today().weekday()
-                        offset_this_week = 7 - dow
-                        offset_next_week = dow_map[m.group(2)]
-                        offset = offset_this_week + offset_next_week
-                        date = datetime.datetime.now() + datetime.timedelta(days=offset)
-                        date = date.date()
+                        item["weekday"] = dow_map[spec]
                     elif t == "d":
-                        date = self.parse_day(m.group(2))
+                        item["year"], item["month"], item["day"] = self.parse_day(spec)
                     else:
-                        print(f"Unknown type: {t}")
-
-                    js = {"type": t, "date": date, "description": m.group(3)}
-                    result.append(js)
+                        print(f"Unknown type: {t}", file=sys.stderr)
+                        continue
+                except (KeyError, ValueError):
+                    print(f"Invalid date: {line.rstrip()}", file=sys.stderr)
+                    continue
+                result.append(item)
         return result
 
     def parse_day(self, date_string):
+        """Return (year, month, day); year is None when omitted."""
         m = re.match("([0-9]+)/([0-9]+)/([0-9]+)", date_string)
         if m:
-            now = datetime.datetime.now()
-            year = int(m.group(1))
-            mon = int(m.group(2))
-            day = int(m.group(3))
-            d = datetime.date(year, mon, day)
-            return d
+            year, mon, day = (int(g) for g in m.groups())
+            datetime.date(year, mon, day)  # raises ValueError if invalid
+            return year, mon, day
 
         m = re.match("([0-9]+)/([0-9]+)", date_string)
         if m:
-            now = datetime.datetime.now()
-            mon = int(m.group(1))
-            day = int(m.group(2))
-            d = datetime.date(now.year, mon, day)
-            return d
+            mon, day = (int(g) for g in m.groups())
+            datetime.date(2000, mon, day)  # leap year, so 2/29 is accepted
+            return None, mon, day
+
+        raise ValueError(date_string)
 
     def parse_month(self, date_string):
         m = re.match("([0-9]+)", date_string)
-        if m:
-            now = datetime.datetime.now()
-            day = int(m.group(1))
-            d = datetime.date(now.year, now.month, day)
-            return d
+        if m and 1 <= int(m.group(1)) <= 31:
+            return int(m.group(1))
+        raise ValueError(date_string)
+
+    def occurs_on(self, item, date):
+        if item["type"] == "w":
+            return date.weekday() == item["weekday"]
+        if item["type"] == "m":
+            return date.day == item["day"]
+        return (date.month, date.day) == (item["month"], item["day"]) and item[
+            "year"
+        ] in (None, date.year)
 
     def filter(self, dt_from=None, dt_to=None):
-        result = []
-
-        if dt_from == None:
+        if dt_from is None:
             dt_from = datetime.datetime.now()
 
-        if dt_to == None:
+        if dt_to is None:
             dt_to = dt_from
 
-        date_from = dt_from.date()
-        date_to = dt_to.date()
-
-        for p in self.plan:
-            if p["type"] == "w":
-                dt = dt_from
-                while dt <= dt_to:
-                    day_of_week = dt.weekday()
-                    if day_of_week == p["date"].weekday():
-                        js = {
+        # Test each day in the range, so ranges may cross month or year ends.
+        result = []
+        date = dt_from.date()
+        while date <= dt_to.date():
+            for p in self.plan:
+                if self.occurs_on(p, date):
+                    result.append(
+                        {
                             "type": p["type"],
-                            "date": dt.date(),
+                            "date": date,
                             "description": p["description"],
                         }
-                        result.append(js)
-                    dt = dt + datetime.timedelta(days=1)
-            else:
-                if p["date"] >= date_from and p["date"] <= date_to:
-                    result.append(p)
+                    )
+            date += datetime.timedelta(days=1)
 
         return result
 
-    def print(self, items=None):
+    def print(self, items):
         dow_str = ["月", "火", "水", "木", "金", "土", "日"]
-
-        if items == None:
-            items = self.plan
 
         sorted_items = sorted(items, key=lambda x: x["date"])
 
