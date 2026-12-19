@@ -3,6 +3,7 @@
 import requests
 from datetime import datetime
 import json
+import sys
 
 locations = [
     ["東京", "130000", "130010"],  # 東京
@@ -44,7 +45,8 @@ def print_day_info(location, day_info, code):
 def parse_info(code, sub_code):
     url = base_url.format(code)
     week_map = ["月", "火", "水", "木", "金", "土", "日"]
-    res = requests.get(url)
+    res = requests.get(url, timeout=10)
+    res.raise_for_status()
     # Keyed by calendar date (JST) so weather and rain data share the same day.
     day_info = {}
 
@@ -99,9 +101,17 @@ def main():
     #     description="Get weather info from Japan Meteorological Agency."
     # )
 
+    exit_status = 0
     for location in locations:
-        d = parse_info(location[1], location[2])
+        try:
+            d = parse_info(location[1], location[2])
+        except requests.RequestException as e:
+            print(f"Error: cannot get forecast of {location[0]}: {e}", file=sys.stderr)
+            exit_status = 1
+            continue
         print_day_info(location[0], d, location[1])
+
+    sys.exit(exit_status)
 
 
 if __name__ == "__main__":
