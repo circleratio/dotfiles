@@ -260,7 +260,9 @@ KEYSPECS: tuple[KeySpec, ...] = (
     KeySpec(("r",), "r", "reload", "手動再読込", "app"),
     KeySpec(("T",), "T", "toggle_theme", "テーマ切替", "app"),
     KeySpec(("question_mark",), "?", "help", "ヘルプ表示", "app"),
-    KeySpec(("q", "ctrl+c"), "q / Ctrl+C", "quit", "終了", "app", priority=True),
+    # Not a priority binding, so that "q" can close the help screen instead.
+    KeySpec(("q",), "q", "quit", "終了", "app"),
+    KeySpec(("ctrl+c",), "Ctrl+C", "quit", "終了", "app", priority=True),
 )
 
 
@@ -1661,8 +1663,8 @@ class MdviewApp(App):
         state = self.watcher.check()
         if state == "modified":
             self._deleted_notified = False
-            self._reload(quiet=True)
-            self.message("ファイルが更新されたため再読込しました")
+            if self._reload(quiet=True):
+                self.message("ファイルが更新されたため再読込しました")
         elif state == "deleted" and not self._deleted_notified:
             self._deleted_notified = True
             self.message("ファイルが削除されました")
