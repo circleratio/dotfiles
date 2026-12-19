@@ -4,7 +4,6 @@
 import os
 import sys
 import requests
-import json
 
 
 def get_isbn_info_by_google(isbn):
@@ -16,8 +15,13 @@ def get_isbn_info_by_google(isbn):
     if api_key:
         params["key"] = api_key
 
-    r = requests.get(base_url, params=params)
-    values = json.loads(r.text)
+    try:
+        r = requests.get(base_url, params=params, timeout=10)
+        values = r.json()
+    except requests.RequestException as e:
+        # Do not print the exception itself: its URL may contain the API key.
+        print(f"Error: request to Google Books failed: {type(e).__name__}", file=sys.stderr)
+        exit(1)
 
     if "error" in values:
         print(f"Error: Google Books API error: {values['error']['message']}", file=sys.stderr)
@@ -27,9 +31,9 @@ def get_isbn_info_by_google(isbn):
         v = i["volumeInfo"]
 
         title = v["title"]
-        authors = v["authors"]
+        authors = v.get("authors", [])
         author = ",".join(authors)
-        iis = v["industryIdentifiers"]
+        iis = v.get("industryIdentifiers", [])
         isbn_10 = ""
         isbn_13 = ""
         for isbn in iis:
@@ -49,7 +53,10 @@ def get_isbn_info(isbn):
 
 
 def md_format(res, quote):
-    text = "[{}({})]({})".format(res["title"], res["author"], res["isbn_10"])
+    author = f"({res['author']})" if res["author"] else ""
+    # Books with a 979 prefix have no ISBN-10.
+    isbn = res["isbn_10"] or res["isbn_13"]
+    text = f"[{res['title']}{author}]({isbn})"
     if quote:
         text = f"「{text}」"
     return text
