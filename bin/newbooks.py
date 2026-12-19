@@ -3,6 +3,8 @@
 import argparse
 import feedparser
 import re
+import socket
+import sys
 from datetime import datetime
 
 rss = "https://www.hanmoto.com/ci/bd/search/sdate/today/edate/today/hdt/%E6%96%B0%E3%81%97%E3%81%84%E6%9C%AC/order/desc/vw/rss20"
@@ -63,7 +65,22 @@ def main():
     parser.add_argument("-t", "--show_only_title", action="store_true")
     args = parser.parse_args()
 
-    feed = feedparser.parse(rss)
+    # feedparser has no timeout option of its own. The site can be slow.
+    socket.setdefaulttimeout(60)
+    try:
+        feed = feedparser.parse(rss)
+    except OSError as e:  # e.g. a timeout while reading the response
+        print(f"Error: cannot get the feed: {e}", file=sys.stderr)
+        sys.exit(1)
+    status = feed.get("status", 200)
+    if status >= 400:
+        print(f"Error: cannot get the feed: HTTP {status}", file=sys.stderr)
+        sys.exit(1)
+    # bozo is also set for harmless format problems, so check the entries too.
+    if feed.bozo and not feed.entries:
+        print(f"Error: cannot get the feed: {feed.bozo_exception}", file=sys.stderr)
+        sys.exit(1)
+
     for entry in feed.entries:
         book_list.append(Book(entry))
 
