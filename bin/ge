@@ -9,6 +9,6 @@ if [ -f /usr/bin/python ]; then
     PYTHON=/usr/bin/python
 fi
 
-for i in $@; do
-    ${PYTHON} getp.py $i
+for i in "$@"; do
+    "$PYTHON" getp.py "$i"
 done

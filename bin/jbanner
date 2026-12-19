@@ -14,6 +14,6 @@ trap rm_tmpfile EXIT
 trap 'trap - EXIT; rm_tmpfile; exit -1' INT PIPE TERM
 
 # main part
-text="$@"
-convert -font ${FONT} -pointsize 30 label:"$text" -negate ${tmpfile}
-jp2a ${tmpfile}
+text="$*"
+convert -font "$FONT" -pointsize 30 label:"$text" -negate "$tmpfile"
+jp2a "$tmpfile"
