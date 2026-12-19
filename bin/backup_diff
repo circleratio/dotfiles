@@ -4,6 +4,7 @@
 # For FILE at absolute path /p/a/t/h/name, data lives in
 #   ${BACKUP_DIR}/p/a/t/h/name/name.backup          latest copy
 #   ${BACKUP_DIR}/p/a/t/h/name/name.YYYYMMDD.N      diff from previous copy
+#   ${BACKUP_DIR}/p/a/t/h/name/name.YYYYMMDD.N.old  previous copy (binary only)
 # Mirroring the full path keeps files with the same name apart.
 
 set -u
@@ -21,6 +22,7 @@ For FILE at absolute path /path/to/name, data is stored in
   ${BACKUP_DIR}/path/to/name/
     name.backup          copy taken on the latest run
     name.YYYYMMDD.N      diff from the previous copy (N = 0, 1, ...)
+    name.YYYYMMDD.N.old  previous copy itself (binary files only)
 
 The first run for a FILE only takes the initial copy.
 Exits with status 1 if any FILE could not be processed.
@@ -83,8 +85,8 @@ diff_backup() {
         return 0
     fi
 
-    local diff_out rc
-    diff_out=$(diff -- "$backup_file" "$orig_file")
+    local rc
+    diff -q -- "$backup_file" "$orig_file" > /dev/null
     rc=$?
     case $rc in
         0)
@@ -94,8 +96,19 @@ diff_backup() {
         1)
             local diff_file
             diff_file=$(get_unique_filename "${subdir}/${name}")
-            printf '%s\n' "$diff_out" > "$diff_file" || return 1
+            # Status 1 just means "differs".
+            diff -- "$backup_file" "$orig_file" > "$diff_file"
+            if (( $? != 1 )); then
+                err "$1: cannot save diff"
+                rm -f -- "$diff_file"
+                return 1
+            fi
             echo "Saved diff: ${diff_file}"
+            # A binary diff has no content, so keep the previous copy itself.
+            if LC_ALL=C grep -aq '^Binary files ' "$diff_file"; then
+                cp -f -- "$backup_file" "${diff_file}.old" || return 1
+                echo "Saved previous binary: ${diff_file}.old"
+            fi
             ;;
         *)
             err "$1: diff failed"
@@ -105,6 +118,11 @@ diff_backup() {
 
     cp -f -- "$orig_file" "$backup_file"
 }
+
+if (( $# == 0 )); then
+    usage >&2
+    exit 2
+fi
 
 status=0
 for arg; do
