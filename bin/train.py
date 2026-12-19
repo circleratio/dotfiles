@@ -2,6 +2,7 @@
 # -*- coding:utf-8 -*-
 import requests
 import json
+import sys
 from bs4 import BeautifulSoup
 from os.path import expanduser
 
@@ -15,7 +16,8 @@ def render_info(line_name, code, description):
 
 def parse_info(code):
     url = base_url.format(code)
-    res = requests.get(url)
+    res = requests.get(url, timeout=10)
+    res.raise_for_status()
     soup = BeautifulSoup(res.text, "html.parser")
     status = True
 
@@ -45,14 +47,20 @@ def main():
     lines = d["train.py"]
 
     for line in lines:
-        s, d = parse_info(line[1])
+        try:
+            s, d = parse_info(line[1])
+        except (requests.RequestException, IndexError) as e:
+            # IndexError: the page layout has changed. Keep checking other lines.
+            print(f"Error: cannot get status of {line[0]}: {type(e).__name__}", file=sys.stderr)
+            exit_status = 1
+            continue
         if s:
             result_ok.append(line[0])
         else:
             result_failure.append(render_info(line[0], line[1], d))
             exit_status = 1
 
-    if exit_status == 1:
+    if result_failure:
         print("# 正常運行でない区間があります")
         print("\n".join(result_failure))
 
