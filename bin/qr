@@ -1,25 +1,35 @@
 #!/usr/bin/bash
+# Show each given text file as a QR code image.
 
-WORKDIR=/tmp/qr.$RANDOM
-if [ -e "$WORKDIR" ]; then
-    The working directory already exists. Aborted.
+set -u
+
+if (( $# == 0 )); then
+    echo "Usage: ${0##*/} FILE..." >&2
+    exit 2
 fi
 
-mkdir "$WORKDIR"
+workdir=$(mktemp -d "${TMPDIR:-/tmp}/qr.XXXXXX") || exit 1
+trap 'rm -rf -- "$workdir"' EXIT
 
-num=0
-for f in "${@}"; do
-    if [ -f "$f" ]; then
-        OUTFILE="$WORKDIR/qr.$num.png"
-        echo Converting "$f" "$OUTFILE" ...
-        cat "$f"  | qrencode -t PNG -o "$OUTFILE"
-        RESULT[$num]="$OUTFILE"
-        num=`expr $num + 1`
+status=0
+results=()
+for f; do
+    if [[ ! -f $f ]]; then
+        echo "${0##*/}: $f: no such file" >&2
+        status=1
+        continue
+    fi
+    outfile=$workdir/qr.${#results[@]}.png
+    echo "Converting $f -> $outfile ..."
+    if qrencode -r "$f" -t PNG -o "$outfile"; then
+        results+=("$outfile")
     else
-        echo $f does not exist.
+        echo "${0##*/}: $f: qrencode failed" >&2
+        status=1
     fi
 done
 
-feh ${RESULT[@]}
-
-rm -r "$WORKDIR"
+if (( ${#results[@]} > 0 )); then
+    feh -- "${results[@]}" || status=1
+fi
+exit "$status"
