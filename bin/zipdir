@@ -1,11 +1,38 @@
 #!/bin/sh
+# Make DIR.zip from each given directory DIR, recursively.
 
-for i in "${@}" ; do
-    if [ -d "$i" ]; then
-        ZIP=`echo $i | sed -e 's/\/$//'`.zip
-        echo Making "$ZIP"
-        ls "$i"/* | zip -@ "$ZIP"
-    else
-        echo "$i" is not a directory. Skipped.
+status=0
+for i in "$@"; do
+    if [ ! -d "$i" ]; then
+        echo "$i is not a directory. Skipped." >&2
+        status=1
+        continue
     fi
+    # Strip all trailing slashes ("dir//" -> "dir").
+    dir=$(printf '%s\n' "$i" | sed -e 's:/*$::')
+    if [ -z "$dir" ]; then
+        echo "Refusing to zip the root directory. Skipped." >&2
+        status=1
+        continue
+    fi
+    # "." and ".." would yield odd names such as "..zip".
+    case ${dir##*/} in
+        .|..)
+            echo "$i: specify the directory by name. Skipped." >&2
+            status=1
+            continue
+            ;;
+    esac
+    # Keep zip from parsing a leading "-" as an option.
+    case $dir in -*) dir=./$dir ;; esac
+    zipfile=$dir.zip
+    # zip would merge into an existing archive; never do that silently.
+    if [ -e "$zipfile" ]; then
+        echo "$zipfile already exists. Skipped." >&2
+        status=1
+        continue
+    fi
+    echo "Making $zipfile"
+    zip -rq "$zipfile" "$dir" || status=1
 done
+exit "$status"
