@@ -30,14 +30,13 @@ def split_text_by_hash_lines(file_path):
             if current_section:
                 sections.append("".join(current_section).strip())
                 current_section = []
-                current_section.append(line)
-        else:
-            current_section.append(line)
+        current_section.append(line)
 
     if current_section:
         sections.append("".join(current_section).strip())
 
-    return sections
+    # Blank lines before the first heading produce an empty section.
+    return [s for s in sections if s]
 
 
 def get_title(text):
