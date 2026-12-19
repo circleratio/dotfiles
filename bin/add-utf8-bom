@@ -32,9 +32,15 @@ if (( $# > 1 )); then
     exit 2
 fi
 # Fail before emitting the BOM so a bad path leaves no partial output.
-if (( $# == 1 )) && [[ ! -r $1 ]]; then
-    echo "${0##*/}: cannot read: $1" >&2
-    exit 1
+if (( $# == 1 )); then
+    if [[ -d $1 ]]; then
+        echo "${0##*/}: is a directory: $1" >&2
+        exit 1
+    fi
+    if [[ ! -r $1 ]]; then
+        echo "${0##*/}: cannot read: $1" >&2
+        exit 1
+    fi
 fi
 
 printf '\xef\xbb\xbf'
