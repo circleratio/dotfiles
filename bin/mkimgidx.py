@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 
-import glob
+import html
+import os
 import re
+from urllib.parse import quote
 
 def atoi(text):
     return int(text) if text.isdigit() else text
@@ -44,16 +46,15 @@ footer = '''    </ul>
 </html>
 '''
 
-files = []
-types = ('jpg', 'png')
+types = ('.jpg', '.jpeg', '.png')
 
-for t in types:
-    files += glob.glob('*.' + t)
-    
-files = sorted(files)
+files = sorted(f for f in os.listdir('.')
+               if not f.startswith('.') and f.lower().endswith(types))
 files = sorted(files, key=natural_keys)
 
 print(header1 + str(len(files)) + header2)
 for f in files:
-    print('        <li><a href="{}"><img src="{}" width="100%"></a></li>'.format(f, f))
+    # "./" keeps a name containing ":" from being read as a URL scheme.
+    url = html.escape('./' + quote(f))
+    print('        <li><a href="{}"><img src="{}" width="100%"></a></li>'.format(url, url))
 print(footer)
