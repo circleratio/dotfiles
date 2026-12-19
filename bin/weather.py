@@ -3,7 +3,6 @@
 import requests
 from datetime import datetime
 import json
-from zoneinfo import ZoneInfo
 
 locations = [
     ["東京", "130000", "130010"],  # 東京
@@ -17,9 +16,6 @@ def print_day_info(location, day_info, code):
     print(f"# {location}")
     print(human_url.format(code))
     for di in day_info:
-        if not di:
-            continue
-
         if "pop0-6" not in di:
             di["pop0-6"] = "-"
         else:
@@ -49,8 +45,8 @@ def parse_info(code, sub_code):
     url = base_url.format(code)
     week_map = ["月", "火", "水", "木", "金", "土", "日"]
     res = requests.get(url)
-    jst = ZoneInfo("Asia/Tokyo")
-    day_info = [{} for _ in range(7)]
+    # Keyed by calendar date (JST) so weather and rain data share the same day.
+    day_info = {}
 
     values = json.loads(res.text)
 
@@ -68,15 +64,15 @@ def parse_info(code, sub_code):
 
         for i in range(0, length):
             dt = datetime.fromisoformat(forecast_weather["timeDefines"][i])
-            day_info[i]["weather"] = area["weathers"][i]
-            day_info[i]["date"] = "{}/{}({})".format(
+            info = day_info.setdefault(dt.date(), {})
+            info["weather"] = area["weathers"][i]
+            info["date"] = "{}/{}({})".format(
                 dt.month, dt.day, week_map[dt.weekday()]
             )
             # day_info[i]['weatherCode'] = area['weatherCodes'][0]
             # day_info[i]['wind'] = area['winds'][0]
             # day_info[i]['wave'] = area['waves'][0]
 
-    dt_today = datetime.now(jst)
     length = len(forecast_rain["timeDefines"])
 
     for area in forecast_rain["areas"]:
@@ -85,17 +81,17 @@ def parse_info(code, sub_code):
 
         for i in range(0, length):
             dt = datetime.fromisoformat(forecast_rain["timeDefines"][i])
-            delta = -(dt_today - dt).days
             pop = area["pops"][i]
 
             key_str = "pop{}-{}".format(dt.hour, dt.hour + 6)
 
-            day_info[delta][key_str] = pop
-            day_info[delta]["date"] = "{}/{}({})".format(
+            info = day_info.setdefault(dt.date(), {})
+            info[key_str] = pop
+            info["date"] = "{}/{}({})".format(
                 dt.month, dt.day, week_map[dt.weekday()]
             )
 
-    return day_info
+    return [day_info[day] for day in sorted(day_info)]
 
 
 def main():
