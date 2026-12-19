@@ -1,2 +1,2 @@
 #!/bin/sh
-echo $@ | nkf -w --url-input
+printf '%s\n' "$*" | nkf -w --url-input
