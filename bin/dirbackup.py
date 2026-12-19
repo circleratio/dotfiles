@@ -2,6 +2,7 @@
 """Rotating daily / weekly / monthly directory backups using hard links."""
 
 import argparse
+import calendar
 import contextlib
 import datetime
 import errno
@@ -12,7 +13,7 @@ import stat
 import sys
 from typing import NamedTuple
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 DEFAULT_KEEP = {"daily": 7, "weekly": 4, "monthly": 12}
 BACKUP_NAME = re.compile(r"(daily|weekly|monthly)-([0-9]{4}-[0-9]{2}-[0-9]{2})")
@@ -311,12 +312,33 @@ def rotate(dest, kind, keep, current):
         print(f"削除しました: {path}")
 
 
-def already_done(target):
-    if not os.path.lexists(target):
-        return False
-    if os.path.islink(target) or not os.path.isdir(target):
+def next_due(kind, last):
+    """Return the first date on which kind may run again after last."""
+    if kind == "daily":
+        return last + datetime.timedelta(days=1)
+    if kind == "weekly":
+        return last + datetime.timedelta(weeks=1)
+    year, month = (last.year, last.month + 1) if last.month < 12 else (last.year + 1, 1)
+    # The same day may not exist in the next month: use its last day instead.
+    day = min(last.day, calendar.monthrange(year, month)[1])
+    return datetime.date(year, month, day)
+
+
+def already_done(dest, kind, target, today):
+    """Return True if the latest backup of kind is still recent enough."""
+    if os.path.lexists(target) and (
+            os.path.islink(target) or not os.path.isdir(target)):
         raise BackupError(f"同じ名前のファイルがあります: {target}")
-    print(f"本日分は作成済みです: {target}")
+    if not os.path.isdir(dest):
+        return False
+    # Future dates come from a wrong clock and must not block backups.
+    past = [b for b in list_backups(dest, kind) if b.date <= today]
+    if not past:
+        return False
+    due = next_due(kind, past[-1].date)
+    if today >= due:
+        return False
+    print(f"作成済みです: {past[-1].path} (次回は {due} 以降)")
     return True
 
 
@@ -344,13 +366,13 @@ def run(source, dest, kind, keep, today):
     """Back up source and return the exit code."""
     source, dest = validate_paths(source, dest)
     target = os.path.join(dest, f"{kind}-{today.isoformat()}")
-    if already_done(target):
+    if already_done(dest, kind, target, today):
         return 0
     os.makedirs(dest, exist_ok=True)
     with open(os.path.join(dest, LOCK_NAME), "ab") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         # Another process may have finished while we were waiting.
-        if already_done(target):
+        if already_done(dest, kind, target, today):
             return 0
         for name in (TMP_NAME, TRASH_NAME):
             leftover = os.path.join(dest, name)

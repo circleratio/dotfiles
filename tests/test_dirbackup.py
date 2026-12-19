@@ -151,7 +151,41 @@ class SaveTest(TestCase):
             first, third, FULL._replace(mode=False)))
 
 
-class OncePerDayTest(TestCase):
+class IntervalTest(TestCase):
+    def test_next_due(self):
+        for kind, last, due in (
+                ("daily", "2026-12-31", "2027-01-01"),
+                ("weekly", "2026-12-28", "2027-01-04"),
+                ("monthly", "2026-11-19", "2026-12-19"),
+                ("monthly", "2026-12-31", "2027-01-31"),
+                ("monthly", "2027-01-31", "2027-02-28"),
+                ("monthly", "2028-01-31", "2028-02-29")):
+            with self.subTest(kind=kind, last=last):
+                self.assertEqual(
+                    dirbackup.next_due(kind, datetime.date.fromisoformat(last)),
+                    datetime.date.fromisoformat(due))
+
+    def test_skips_until_due(self):
+        for kind, due in (("daily", datetime.date(2026, 12, 20)),
+                          ("weekly", datetime.date(2026, 12, 26)),
+                          ("monthly", datetime.date(2027, 1, 19))):
+            with self.subTest(kind=kind):
+                self.run_backup(kind)
+                before = self.names()
+                self.assertEqual(self.run_backup(kind, due - ONE_DAY), 0)
+                self.assertIn(f"{kind}-2026-12-19 (次回は {due} 以降)",
+                              self.out.getvalue())
+                self.assertEqual(self.names(), before)
+                self.assertEqual(self.run_backup(kind, due), 0)
+                self.assertIn(f"{kind}-{due}", self.names())
+
+    def test_future_backup_does_not_block(self):
+        os.makedirs(os.path.join(self.dest, "weekly-2099-01-01"))
+        self.assertEqual(self.run_backup("weekly"), 0)
+        self.assertIn("weekly-2026-12-19", self.names())
+        self.run_backup("weekly", DAY + ONE_DAY)
+        self.assertIn("作成済み", self.out.getvalue())
+
     def test_second_run_changes_nothing(self):
         self.write("f", "1")
         self.run_backup()

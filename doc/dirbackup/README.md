@@ -17,19 +17,20 @@ $ dirbackup.py ~/work /mnt/backup/work daily
 作成しました: /mnt/backup/work/daily-2026-12-19
 
 $ dirbackup.py ~/work /mnt/backup/work daily
-本日分は作成済みです: /mnt/backup/work/daily-2026-12-19
+作成済みです: /mnt/backup/work/daily-2026-12-19 (次回は 2026-12-20 以降)
 ```
 
-- 同じタイプは1日1回だけ作成する。別のタイプなら同じ日にも作成できる。
+- 同じタイプの前回のバックアップから、daily は1日、weekly は1週間、monthly は1か月たつまでは作成しない。前回の日付は、保存先にあるバックアップの名前で判断する。
+- タイプごとに判断するので、別のタイプなら同じ日にも作成できる。
 - 保持数を超えた古い世代は自動で削除する。既定は daily 7、weekly 4、monthly 12で、`--keep N` で変更できる。
 - 終了コードは、成功と作成済みが0、失敗または一部を保存できなかった場合が1、指定の誤りが2。
 
-定期実行は cron に登録する。
+定期実行は cron に登録する。期間内は何もしないので、weekly と monthly も毎日起動してよい。PCの停止などで実行できなかった日があっても、次に起動した日に作成される。
 
 ```
 0 1 * * * /path/to/bin/dirbackup.py ~/work /mnt/backup/work daily
-0 2 * * 0 /path/to/bin/dirbackup.py ~/work /mnt/backup/work weekly
-0 3 1 * * /path/to/bin/dirbackup.py ~/work /mnt/backup/work monthly
+0 2 * * * /path/to/bin/dirbackup.py ~/work /mnt/backup/work weekly
+0 3 * * * /path/to/bin/dirbackup.py ~/work /mnt/backup/work monthly
 ```
 
 ## 復元
