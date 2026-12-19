@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# -*- coding: utf-8 -*-
+# Send a message to the ntfy topic URL stored in ~/.ntfy.
 
 CONFIG_FILE=~/.ntfy
 
-if [ $# -ne 1 ];then
-    echo "Usage: $0 message";
+if (( $# != 1 )); then
+    echo "Usage: ${0##*/} MESSAGE" >&2
+    exit 2
+fi
+
+if [[ ! -f $CONFIG_FILE ]]; then
+    echo "${0##*/}: set up $CONFIG_FILE with the topic URL first." >&2
     exit 1
 fi
+NOTIFICATION_URL=$(< "$CONFIG_FILE")
+# Tolerate a config file saved with CRLF line endings.
+NOTIFICATION_URL=${NOTIFICATION_URL%$'\r'}
 
-if [ -f "$CONFIG_FILE" ]; then
-    NOTIFICATION_ID=$(< "$CONFIG_FILE")
-else
-    echo You need setup ~/.ntfy file to specify message id.
-    exit
-fi
-
-curl -d "$1" "$NOTIFICATION_ID"
+# --data-raw: never treat a leading "@" in the message as a file to upload.
+# -f: fail on HTTP errors so the exit status reflects delivery.
+curl -fsS --data-raw "$1" -- "$NOTIFICATION_URL" > /dev/null
