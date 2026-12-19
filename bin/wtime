@@ -93,7 +93,8 @@ def resolve_timezone_name(name: str) -> str:
     try:
         ZoneInfo(name)
         return name
-    except ZoneInfoNotFoundError:
+    except (ZoneInfoNotFoundError, ValueError):
+        # ValueError: empty names and paths such as "../x"
         pass
 
     if "/" in name:
